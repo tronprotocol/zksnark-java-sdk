@@ -27,7 +27,9 @@ class Librustzcash {
   /** Throws IllegalArgumentException if the native implementation rejects the input. */
   public void librustzcashSaplingComputeNf(byte[] d, byte[] pk_d, long value_, byte[] r, byte[] ak,
       byte[] nk, long position, byte[] result) {
-    INSTANCE.librustzcashSaplingComputeNf(d, pk_d, value_, r, ak, nk, position, result);
+    if (!librustzcashSaplingComputeNfChecked(d, pk_d, value_, r, ak, nk, position, result)) {
+      throw new IllegalArgumentException("Unable to compute Sapling nullifier");
+    }
   }
 
   /** Returns false on rejected input and writes the result only on success. */
