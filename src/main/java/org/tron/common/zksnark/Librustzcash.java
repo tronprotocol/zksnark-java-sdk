@@ -24,9 +24,16 @@ class Librustzcash {
     INSTANCE.librustzcashAskToAk(ask, result);
   }
 
+  /** Throws IllegalArgumentException if the native implementation rejects the input. */
   public void librustzcashSaplingComputeNf(byte[] d, byte[] pk_d, long value_, byte[] r, byte[] ak,
       byte[] nk, long position, byte[] result) {
     INSTANCE.librustzcashSaplingComputeNf(d, pk_d, value_, r, ak, nk, position, result);
+  }
+
+  /** Returns false on rejected input and writes the result only on success. */
+  public boolean librustzcashSaplingComputeNfChecked(byte[] d, byte[] pk_d, long value, byte[] r,
+      byte[] ak, byte[] nk, long position, byte[] result) {
+    return INSTANCE.librustzcashSaplingComputeNfChecked(d, pk_d, value, r, ak, nk, position, result);
   }
 
   public void librustzcashNskToNk(byte[] nsk, byte[] result) {
@@ -169,6 +176,9 @@ class Librustzcash {
 
     private native void librustzcashSaplingComputeNf(byte[] d, byte[] pk_d, long value_, byte[] r, byte[] ak,
         byte[] nk, long position, byte[] result);
+
+    private native boolean librustzcashSaplingComputeNfChecked(byte[] d, byte[] pk_d, long value,
+        byte[] r, byte[] ak, byte[] nk, long position, byte[] result);
 
     private native void librustzcashNskToNk(byte[] nsk, byte[] result);
 
