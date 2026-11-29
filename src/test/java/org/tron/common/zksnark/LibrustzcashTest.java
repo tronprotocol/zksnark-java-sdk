@@ -563,15 +563,21 @@ public class LibrustzcashTest {
   @Test
   public void librustzcashToScalar() {
     byte[] res = new byte[32];
-    byte[] tmp =
-        HexBin.decode("06041357de59ba64959d1b60f93de24dfe5ea1e26ed9e8a73d35b225a1845ba7");
+    byte[] wide = new byte[64];
+    wide[0] = 1;
+    LibrustzcashWrapper.getInstance().librustzcashToScalar(wide, res);
+    byte[] one = new byte[32];
+    one[0] = 1;
+    Assert.assertArrayEquals(one, res);
 
-    LibrustzcashWrapper.getInstance().librustzcashToScalar(tmp, res);
-    Assert.assertFalse(Arrays.equals(res, new byte[32]));
-
-    tmp = randomByte(32);
-    LibrustzcashWrapper.getInstance().librustzcashToScalar(tmp, res);
-    Assert.assertFalse(Arrays.equals(HexBin.decode(BYTE_32_EMPTY), res));
+    byte[] extended = Arrays.copyOf(wide, 65);
+    extended[64] = 42;
+    LibrustzcashWrapper.getInstance().librustzcashToScalar(extended, extended);
+    Assert.assertArrayEquals(one, Arrays.copyOf(extended, 32));
+    Assert.assertEquals(42, extended[64]);
+    Assert.assertThrows(IllegalArgumentException.class,
+        () -> LibrustzcashWrapper.getInstance().librustzcashToScalar(new byte[32], res));
+    Assert.assertArrayEquals(one, res);
   }
 
   @Test
