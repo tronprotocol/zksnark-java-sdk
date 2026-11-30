@@ -178,7 +178,7 @@ public class NativePanicBoundaryTest {
 
   private static String repeat(String s, int n) { return new String(new char[n]).replace("\0",s); }
 
-  private static void initialize(Librustzcash l) throws Exception {
+  static void initialize(Librustzcash l) throws Exception {
     String directory = System.getProperty("panic.test.params");
     String sh = System.getProperty("panic.test.spendHash");
     String oh = System.getProperty("panic.test.outputHash");

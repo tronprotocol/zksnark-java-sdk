@@ -21,7 +21,9 @@ public:
         if (exception != nullptr) {
             env_->ThrowNew(exception, error == LIBRUSTZCASH_FFI_INVALID_ARGUMENT
                 ? "Invalid Rust FFI argument" : error == LIBRUSTZCASH_FFI_PANIC
-                    ? "Rust native operation panicked; operation failed" : "Rust native operation failed");
+                    ? "Rust native operation panicked; operation failed"
+                    : error == LIBRUSTZCASH_FFI_RESOURCE_CONFIG
+                        ? "Invalid Sapling proving resource configuration" : "Rust native operation failed");
             env_->DeleteLocalRef(exception);
         }
     }
