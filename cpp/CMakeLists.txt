@@ -28,6 +28,16 @@ set(zksnark_jni_src LibrustzcashJNIImpl.cpp)
 set(sodium_jni_src LibsodiumJNIImpl.cpp)
 aux_source_directory(${CMAKE_CURRENT_SOURCE_DIR}/src zksnark_srcs)
 
+option(ZKSNARK_PANIC_TESTS "Build a non-distributable JNI with Rust panic injection" OFF)
+set(RUST_TARGET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rust/librustzcash/target")
+set(RUST_FEATURE_ARGS)
+if(ZKSNARK_PANIC_TESTS)
+    # Keep instrumented Rust artifacts separate from the production build.
+    set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/panic-test-rust")
+    set(RUST_FEATURE_ARGS --features ffi-panic-test)
+    list(APPEND zksnark_srcs "${CMAKE_CURRENT_SOURCE_DIR}/../src/test/native/PanicBridge.cpp")
+endif()
+
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/include)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/tmp)
 
@@ -67,6 +77,7 @@ ExternalProject_Add(
 		#		COMMAND cargo build
 		--package librustzcash
 		--release
+        --target-dir "${RUST_TARGET_DIR}" ${RUST_FEATURE_ARGS}
 		BINARY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rust/librustzcash"
 		INSTALL_COMMAND ""
 		LOG_BUILD OFF)
@@ -101,7 +112,7 @@ ADD_LIBRARY(zksnarkjni
 
 target_link_libraries(zksnarkjni
 		${CMAKE_THREAD_LIBS_INIT}
-		"${CMAKE_CURRENT_SOURCE_DIR}/../rust/librustzcash/target/release/librustzcash.a"
+		"${RUST_TARGET_DIR}/release/librustzcash.a"
 		${NACL_DIR}/src/libsodium/src/libsodium/.libs/libsodium.a
 	)
 
@@ -112,8 +123,10 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 	SET_TARGET_PROPERTIES( zksnarkjni PROPERTIES LINK_FLAGS "${LINK_FLAGS} -Wl,--wrap=memcpy" )
 endif()
 
-if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
-	INSTALL(TARGETS zksnarkjni LIBRARY DESTINATION ${CMAKE_CURRENT_SOURCE_DIR}/../src/main/resources/native-package/linux)
-else()
-	INSTALL(TARGETS zksnarkjni LIBRARY DESTINATION ${CMAKE_CURRENT_SOURCE_DIR}/../src/main/resources/native-package/macos)
+if(NOT ZKSNARK_PANIC_TESTS)
+    if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+        INSTALL(TARGETS zksnarkjni LIBRARY DESTINATION ${CMAKE_CURRENT_SOURCE_DIR}/../src/main/resources/native-package/linux)
+    else()
+        INSTALL(TARGETS zksnarkjni LIBRARY DESTINATION ${CMAKE_CURRENT_SOURCE_DIR}/../src/main/resources/native-package/macos)
+    endif()
 endif()

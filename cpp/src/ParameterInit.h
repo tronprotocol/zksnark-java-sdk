@@ -114,6 +114,7 @@ inline void throwStatus(JNIEnv* env, uint32_t status) {
         case LIBRUSTZCASH_INIT_INVALID_PARAMETERS: message = "Cannot parse Sapling parameters (code 5)"; break;
         case LIBRUSTZCASH_INIT_ALREADY_INITIALIZED: message = "Sapling already initialized with different parameters (code 6)"; break;
         case LIBRUSTZCASH_INIT_UNAVAILABLE: message = "Sapling parameter storage unavailable (code 7)"; break;
+        case LIBRUSTZCASH_INIT_PANIC: message = "Rust parameter initialization panicked (code 8)"; break;
         default: message = "Unknown Sapling parameter initialization error"; break;
     }
     throwError(env, "java/lang/IllegalStateException", message);
