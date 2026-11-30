@@ -33,6 +33,13 @@ class Librustzcash {
     INSTANCE.librustzcashNskToNk(nsk, result);
   }
 
+  /**
+   * Generates a Sapling scalar, leaving r unchanged if system entropy is unavailable.
+   *
+   * @throws IllegalStateException if system entropy cannot be obtained
+   * @throws IllegalArgumentException if r is not exactly 32 bytes
+   * @throws NullPointerException if r is null
+   */
   public void librustzcashSaplingGenerateR(byte[] r) {
     INSTANCE.librustzcashSaplingGenerateR(r);
   }

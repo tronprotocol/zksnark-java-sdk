@@ -201,17 +201,34 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingGenerateR
   (JNIEnv * env, jobject, jbyteArray result) {
-//    void librustzcash_sapling_generate_r(
-//        unsigned char *result
-//    );
-
-    unsigned char * r = (unsigned char *) env->GetByteArrayElements(result, nullptr);
-    if (r == NULL)
-    {
-      return;
+    if (result == nullptr) {
+        jclass error = env->FindClass("java/lang/NullPointerException");
+        if (error != nullptr) {
+            env->ThrowNew(error, "result must not be null");
+            env->DeleteLocalRef(error);
+        }
+        return;
     }
-    librustzcash_sapling_generate_r(r);
-    env->ReleaseByteArrayElements(result,(jbyte*)r,0);
+    if (env->GetArrayLength(result) != 32) {
+        jclass error = env->FindClass("java/lang/IllegalArgumentException");
+        if (error != nullptr) {
+            env->ThrowNew(error, "result must contain exactly 32 bytes");
+            env->DeleteLocalRef(error);
+        }
+        return;
+    }
+
+    // Do not expose partially generated output to Java on entropy failure.
+    unsigned char scalar[32];
+    if (!librustzcash_sapling_generate_r_checked(scalar)) {
+        jclass error = env->FindClass("java/lang/IllegalStateException");
+        if (error != nullptr) {
+            env->ThrowNew(error, "Unable to obtain system entropy for Sapling scalar generation");
+            env->DeleteLocalRef(error);
+        }
+        return;
+    }
+    env->SetByteArrayRegion(result, 0, 32, reinterpret_cast<const jbyte *>(scalar));
 }
 
 /*
