@@ -179,9 +179,9 @@ public class NativePanicBoundaryTest {
   private static String repeat(String s, int n) { return new String(new char[n]).replace("\0",s); }
 
   static void initialize(Librustzcash l) throws Exception {
-    String directory = System.getProperty("panic.test.params");
-    String sh = System.getProperty("panic.test.spendHash");
-    String oh = System.getProperty("panic.test.outputHash");
+    String directory = System.getProperty("panic.test.params", "");
+    String sh = System.getProperty("panic.test.spendHash", "");
+    String oh = System.getProperty("panic.test.outputHash", "");
     if (directory.isEmpty()) directory = Paths.get(NativePanicBoundaryTest.class.getResource("/params").toURI()).toString();
     if (sh.isEmpty()) sh = "8270785a1a0d0bc77196f000ee6d221c9c9894f55307bd9357c3f0105d31ca63991ab91324160d8f53e2bbd3c2633a6eb8bdf5205d822e7f3f73edac51b2b70c";
     if (oh.isEmpty()) oh = "657e3d38dbb5cb5e7dd2970e8b03d69b4787dd907285b5a7f0790dcc8072f60bf593b32cc2d1c030e00ff5ae64bf84c5c3beb84ddc841d48264b4a171744d028";
