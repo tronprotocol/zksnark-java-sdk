@@ -22,7 +22,12 @@ LIBRARIES = {
     "macos-x86_64": "META-INF/native/osx64/libzksnarkjni.jnilib",
     "macos-arm64": "META-INF/native/osx64/aarch64/libzksnarkjni.jnilib",
 }
-TEST_CLASSES = {"LibrustzcashTest", "LibsodiumTest"}
+RELEASE_SUITES = {"LibrustzcashTest", "LibsodiumTest"}
+SPECIALIZED_LIBRARIES = {
+    "NativeInitializationTest": "init.test.library",
+    "NativePanicBoundaryTest": "panic.test.library",
+    "NativeProvingResourcesTest": "resources.test.library",
+}
 
 
 def command(*args, cwd=ROOT):
@@ -43,17 +48,27 @@ def binary_platform(data):
     return None
 
 
-def test_results(directory):
+def test_results(directory, required_suites=RELEASE_SUITES):
+    required = set(required_suites)
     results = {}
     for path in Path(directory).glob("TEST-*.xml"):
         suite = ET.parse(path).getroot()
-        name = suite.attrib["name"].rsplit(".", 1)[-1]
+        package, _, name = suite.attrib["name"].rpartition(".")
+        if package != "org.tron.common.zksnark":
+            name = suite.attrib["name"]
+        properties = {p.get("name") for p in suite.findall("properties/property")}
+        required.update(s for s, prop in SPECIALIZED_LIBRARIES.items() if prop in properties)
         counts = {key: int(suite.get(key, "0")) for key in ("tests", "failures", "errors", "skipped")}
-        if counts["failures"] or counts["errors"] or counts["skipped"] or not counts["tests"]:
+        if counts["failures"] or counts["errors"] or counts["tests"] <= 0:
             raise ValueError(f"Tests did not all pass: {name}: {counts}")
+        if counts["skipped"]:
+            if name in SPECIALIZED_LIBRARIES and counts["skipped"] == counts["tests"]:
+                continue  # A suite skipped in full cannot satisfy a required suite below.
+            raise ValueError(f"Unexpected skipped tests: {name}: {counts}")
         results[name] = counts["tests"]
-    if not TEST_CLASSES.issubset(results):
-        raise ValueError("Required JNI test suites are missing")
+    missing = required.difference(results)
+    if missing:
+        raise ValueError(f"Required JNI test suites did not run: {sorted(missing)}")
     return results
 
 
@@ -118,7 +133,7 @@ def validate_artifacts(directory, sdk_commit, rust_commit):
         if source.is_symlink() or digest(data) != metadata.get("sha256") or binary_platform(data) != platform:
             raise ValueError(f"Library checksum or architecture mismatch: {platform}")
         tests = metadata.get("java_tests", {})
-        if not TEST_CLASSES.issubset(tests) or not all(isinstance(n, int) and n > 0 for n in tests.values()):
+        if not RELEASE_SUITES.issubset(tests) or not all(isinstance(n, int) and n > 0 for n in tests.values()):
             raise ValueError(f"Missing successful JNI tests: {platform}")
         validated[platform] = (metadata, source)
     if set(validated) != set(LIBRARIES):
@@ -164,6 +179,9 @@ def main():
     rec = commands.add_parser("record")
     rec.add_argument("platform", choices=LIBRARIES)
     rec.add_argument("build_root", type=Path)
+    check = commands.add_parser("check-tests", help="Check a dedicated JNI job's Surefire reports")
+    check.add_argument("directory", type=Path)
+    check.add_argument("--require", nargs="+", choices=sorted(SPECIALIZED_LIBRARIES), required=True)
     for name in ("assemble", "verify-jar"):
         sub = commands.add_parser(name)
         sub.add_argument("source", type=Path)
@@ -171,6 +189,8 @@ def main():
     args = parser.parse_args()
     if args.command == "record":
         record(args.platform, args.build_root)
+    elif args.command == "check-tests":
+        test_results(args.directory, args.require)
     elif args.command == "assemble":
         assemble(args.source, args.destination)
     else:

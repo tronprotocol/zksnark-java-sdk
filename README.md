@@ -18,6 +18,16 @@ Each job builds Rust with `--locked`, builds the SHA-256-verified libsodium
 Maven's `native.resource.directory` property isolates tests from the prebuilt
 libraries committed in this repository. The scripts never replace those files.
 
+Release artifacts require complete Surefire results for `LibrustzcashTest` and
+`LibsodiumTest`. Initialization, panic-boundary and proving-resource suites can
+skip as a whole when their dedicated native libraries are absent. Configuring a
+test library makes its suite mandatory. A dedicated job can also require its
+suite explicitly, so a missing library setting or report fails validation:
+
+```bash
+python3 scripts/native_artifacts.py check-tests target/surefire-reports --require NativeInitializationTest
+```
+
 To run the same native job locally with JDK 8 and the required build tools:
 
 ```bash

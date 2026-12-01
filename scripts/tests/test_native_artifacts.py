@@ -4,9 +4,76 @@ import struct
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import native_artifacts as artifacts
+
+
+class SurefireValidationTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for name in artifacts.RELEASE_SUITES:
+            self.report(name)
+
+    def report(self, name, *, properties=(), **counts):
+        attrs = dict(tests=1, skipped=0, failures=0, errors=0)
+        attrs.update(counts)
+        suite = ET.Element("testsuite", name="org.tron.common.zksnark." + name,
+                           **{key: str(value) for key, value in attrs.items()})
+        props = ET.SubElement(suite, "properties")
+        for prop in properties:
+            ET.SubElement(props, "property", name=prop, value="/test/library")
+        path = self.root / f"TEST-{name}.xml"
+        ET.ElementTree(suite).write(path)
+        return path
+
+    def test_release_manifest_counts_only_executed_suites(self):
+        for name in artifacts.SPECIALIZED_LIBRARIES:
+            self.report(name, skipped=1)
+        self.assertEqual(artifacts.test_results(self.root), dict.fromkeys(artifacts.RELEASE_SUITES, 1))
+        self.report("NativeInitializationTest", tests=2)
+        self.assertEqual(artifacts.test_results(self.root)["NativeInitializationTest"], 2)
+
+    def test_release_rejects_missing_empty_or_skipped_required_suite(self):
+        path = self.report("LibsodiumTest", skipped=1)
+        with self.assertRaises(ValueError):
+            artifacts.test_results(self.root)
+        self.report("LibsodiumTest", tests=0)
+        with self.assertRaises(ValueError):
+            artifacts.test_results(self.root)
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "LibsodiumTest"):
+            artifacts.test_results(self.root)
+
+    def test_unexpected_skips_and_specialized_failures_still_block(self):
+        for name, counts in [
+            ("OtherTest", {"skipped": 1}),
+            ("NativeInitializationTest", {"tests": 2, "skipped": 1}),
+            ("NativeInitializationTest", {"tests": 2, "skipped": 1, "failures": 1}),
+            ("NativeInitializationTest", {"errors": 1}),
+        ]:
+            with self.subTest(name=name, counts=counts):
+                path = self.report(name, **counts)
+                with self.assertRaisesRegex(ValueError, name):
+                    artifacts.test_results(self.root)
+                path.unlink()
+
+    def test_configured_or_explicitly_required_suite_must_execute(self):
+        name = "NativePanicBoundaryTest"
+        for required, properties in [(artifacts.RELEASE_SUITES, ["panic.test.library"]), ({name}, [])]:
+            with self.subTest(required=required):
+                self.report("LibsodiumTest", properties=properties)
+                with self.assertRaisesRegex(ValueError, name):
+                    artifacts.test_results(self.root, required)
+                path = self.report(name, skipped=1)
+                with self.assertRaisesRegex(ValueError, name):
+                    artifacts.test_results(self.root, required)
+                self.report(name, tests=3)
+                self.assertEqual(artifacts.test_results(self.root, required)[name], 3)
+                path.unlink()
 
 
 class ArtifactValidationTest(unittest.TestCase):
@@ -31,7 +98,7 @@ class ArtifactValidationTest(unittest.TestCase):
                             sdk_commit="sdk", rust_commit="rust", source_dirty=False,
                             sha256=artifacts.digest(header), rustc="1.91.1",
                             libsodium_version="1.0.15", libsodium_archive_sha256="sodium",
-                            java_tests={name: 1 for name in artifacts.TEST_CLASSES})
+                            java_tests={name: 1 for name in artifacts.RELEASE_SUITES})
             (base / "manifest.json").write_text(json.dumps(manifest))
 
     def change_manifest(self, **updates):
