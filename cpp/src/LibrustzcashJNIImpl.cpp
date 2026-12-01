@@ -136,42 +136,46 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
     env->ReleaseByteArrayElements(ask,(jbyte*)a, 0);
 }
 
-/*
- * Class:     org_tron_common_zksnark_Librustzcash_LibrustzcashJNI
- * Method:    librustzcashSaplingComputeNf
- * Signature: ([B[BJ[B[B[BJ[B)V
- */
-JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingComputeNf
-  (JNIEnv * env, jobject, jbyteArray diversifier, jbyteArray pk_d, jlong value, jbyteArray r, jbyteArray ak, jbyteArray nk, jlong position, jbyteArray result) {
-//    bool librustzcash_sapling_compute_nf(
-//        const unsigned char *diversifier,
-//        const unsigned char *pk_d,
-//        const uint64_t value,
-//        const unsigned char *r,
-//        const unsigned char *ak,
-//        const unsigned char *nk,
-//        const uint64_t position,
-//        unsigned char *result
-//    );
-
-    const unsigned char * d = (const unsigned char *) env->GetByteArrayElements(diversifier, nullptr);
-    const unsigned char * p = (const unsigned char *) env->GetByteArrayElements(pk_d, nullptr);
-    const unsigned char * rPoint = (const unsigned char *) env->GetByteArrayElements(r, nullptr);
-    const unsigned char * a = (const unsigned char *) env->GetByteArrayElements(ak, nullptr);
-    const unsigned char * n = (const unsigned char *) env->GetByteArrayElements(nk, nullptr);
-    unsigned char * rs = (unsigned char *) env->GetByteArrayElements(result, nullptr);
-    if (d == NULL || p == NULL || rPoint == NULL || a == NULL || n == NULL || rs == NULL)
-    {
-      return;
+// Fixed-size regions keep Java output untouched until Rust reports success.
+template <size_t N>
+static bool readNfInput(JNIEnv* env, jbyteArray input, unsigned char (&bytes)[N]) {
+    if (input == nullptr || env->GetArrayLength(input) < static_cast<jsize>(N)) {
+        return false;
     }
-    librustzcash_sapling_compute_nf(d,p,static_cast<const uint64_t>((int64_t) value),
-        rPoint,a,n,static_cast<const uint64_t>((int64_t) position),rs);
-    env->ReleaseByteArrayElements(result,(jbyte*)rs,0);
-    env->ReleaseByteArrayElements(diversifier,(jbyte*)d,0);
-    env->ReleaseByteArrayElements(pk_d,(jbyte*)p,0);
-    env->ReleaseByteArrayElements(r,(jbyte*)rPoint,0);
-    env->ReleaseByteArrayElements(ak,(jbyte*)a,0);
-    env->ReleaseByteArrayElements(nk,(jbyte*)n,0);
+    env->GetByteArrayRegion(input, 0, N, reinterpret_cast<jbyte*>(bytes));
+    return !env->ExceptionCheck();
+}
+
+JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingComputeNfChecked
+  (JNIEnv* env, jobject, jbyteArray diversifier, jbyteArray pk_d, jlong value,
+   jbyteArray r, jbyteArray ak, jbyteArray nk, jlong position, jbyteArray result) {
+    unsigned char d[11], pk[32], randomness[32], spendKey[32], nullifierKey[32], nf[32];
+    if (result == nullptr || env->GetArrayLength(result) < 32
+        || !readNfInput(env, diversifier, d) || !readNfInput(env, pk_d, pk)
+        || !readNfInput(env, r, randomness) || !readNfInput(env, ak, spendKey)
+        || !readNfInput(env, nk, nullifierKey)) {
+        return JNI_FALSE;
+    }
+
+    if (!librustzcash_sapling_compute_nf(d, pk, static_cast<uint64_t>(value), randomness,
+            spendKey, nullifierKey, static_cast<uint64_t>(position), nf)) {
+        return JNI_FALSE;
+    }
+    env->SetByteArrayRegion(result, 0, sizeof(nf), reinterpret_cast<const jbyte*>(nf));
+    return env->ExceptionCheck() ? JNI_FALSE : JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingComputeNf
+  (JNIEnv* env, jobject self, jbyteArray diversifier, jbyteArray pk_d, jlong value,
+   jbyteArray r, jbyteArray ak, jbyteArray nk, jlong position, jbyteArray result) {
+    if (!Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingComputeNfChecked(
+            env, self, diversifier, pk_d, value, r, ak, nk, position, result)
+        && !env->ExceptionCheck()) {
+        jclass type = env->FindClass("java/lang/IllegalArgumentException");
+        if (type != nullptr) {
+            env->ThrowNew(type, "Unable to compute Sapling nullifier");
+        }
+    }
 }
 
 /*
