@@ -1,6 +1,5 @@
 package org.tron.common.zksnark;
 
-import com.sun.org.apache.xerces.internal.impl.dv.util.HexBin;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -158,4 +157,29 @@ public class LibsodiumTest {
 		Assert.assertArrayEquals(HexBin.decode("261de089eb840f976828cd9e1307bf68f7f989b3f79588365cee1391ab341d2dbfb2969c577ed70dc4243937a136674f55fbd271d70e2fde8fec249ff9ba199036e701d3f993dbb443109ea8f3171779232fe8fc6c36ed9d4925d1344877ffe103b96324612ea97eecaedfeb3aad2f221ff5620a9b4fb5f7da3f06af67c08704e43e815f57f020310a661f593725c4a8ddd61cf5933d6f3ca0acc34e2d9a69be79055bfa6dfd8109d13355758e32efbb3c0fa9f9d1a99c589999f23055a54c3b13fe8dd8bcf7562509654932227525bbe2536c7ad3ae16f62390b69f4cd78dd777b1434a193b5cfb911b0bce4b762399667e73de2a3936916e5661886b476bf50564f7d3a909b875a46c215cc2170a1f33c6ad81cf9aabeaf05e8516abaa8b824aef6d1c12d1cbf8a7d06256f1e7a9ea4fdfd6648324ee4b6a0a16d7dfa88d1ba41451dec470ad87130b584b827a7731a981e474cefccab800e4d083ff7d71facf5da8d20c73f75b72106f5521094794cc325d68a3a37f59cc95df24512aae7abb472fed2116aa56ef26be584808f6f2039b07412670f21e142de1771396383976997015821a41a31e5e1229790779117c58f0b519d02f96a57d485455ffb0f3ae1f76c57e614cfa9c07532845b97e8472e01060c32d47a6538d989d717251bc9e7044d45b121ebf180e79cf4d7154d5a7c1342c2e42541bec4da04602ec6eedf92b6f64f13860ee5e74218ff41e638ca9fa10e75eb393a6a4790644284e9fe7fd2a898997dc3a8d8ede6e2a0fe861b437dfd8045b37e52770dc4aa0e860b6fd60c57650"),
 				ciphertext);
 	}
+
+    @Test
+    public void authenticatedDecryptionCommitsOnlyOnSuccess() {
+        byte[] message = {7, 11};
+        byte[] nonce = new byte[12];
+        byte[] key = new byte[32];
+        byte[] ciphertext = new byte[message.length + 16];
+        long[] length = {0};
+        Assert.assertEquals(0, instance.cryptoAeadChacha20Poly1305IetfEncrypt(ciphertext, length,
+                message, message.length, null, 0, null, nonce, key));
+        Assert.assertEquals(ciphertext.length, length[0]);
+
+        byte[] output = {3, 5, 42};
+        ciphertext[0] ^= 1;
+        Assert.assertEquals(-1, instance.cryptoAeadChacha20Poly1305IetfDecrypt(output, length,
+                null, ciphertext, ciphertext.length, null, 0, nonce, key));
+        Assert.assertArrayEquals(new byte[]{3, 5, 42}, output);
+        Assert.assertEquals(ciphertext.length, length[0]);
+
+        ciphertext[0] ^= 1;
+        Assert.assertEquals(0, instance.cryptoAeadChacha20Poly1305IetfDecrypt(output, length,
+                null, ciphertext, ciphertext.length, null, 0, nonce, key));
+        Assert.assertArrayEquals(new byte[]{7, 11, 42}, output);
+        Assert.assertEquals(message.length, length[0]);
+    }
 }
