@@ -38,8 +38,8 @@ The final `zksnark-java-sdk-all-platforms` artifact contains the JAR and the fou
 build manifests. Diagnostic artifacts are uploaded even if a job fails.
 
 The Linux x86-64 job builds on Rocky Linux 8 (glibc 2.28). After packaging,
-CI checks the final JAR's glibc symbol requirements and runs java-tron
-`release_v4.8.3`'s Sapling startup initialization with its production parameters
+CI checks the final JAR's glibc symbol requirements and runs Sapling startup
+initialization from java-tron's `develop` branch with its production parameters
 on Rocky Linux 8 and Debian 11, using JDK 8. Linux ARM64 builds on Ubuntu 22.04.
 macOS builds set a deployment target of 11.0 and
 run tests on macOS 15; compatibility with older macOS runners is not tested.
