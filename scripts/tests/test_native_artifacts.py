@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import native_artifacts as artifacts
@@ -104,6 +105,65 @@ class MacOSDeploymentTargetTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "baseline|deployment target"):
                         artifacts.record(platform, root)
                     self.assertFalse((root / "artifact").exists())
+
+
+class GlibcRequirementTest(unittest.TestCase):
+    def test_enforces_each_architectures_limit(self):
+        for platform, limit, above in [
+            ("linux-arm64", "2.17", "2.18"), ("linux-x86_64", "2.28", "2.29"),
+        ]:
+            with self.subTest(platform=platform):
+                with patch.object(artifacts, "command", return_value=f"Name: GLIBC_{limit}\nName: GLIBC_2.9"):
+                    self.assertEqual(artifacts.glibc_requirement(platform, "library"), limit)
+                with patch.object(artifacts, "command", return_value=f"Name: GLIBC_{above}"):
+                    with self.assertRaisesRegex(ValueError, "exceeding baseline"):
+                        artifacts.glibc_requirement(platform, "library")
+
+    def test_rejects_unrecognized_requirements(self):
+        for output in ["", "Name: GLIBC_2.17\nName: GLIBC_PRIVATE"]:
+            with patch.object(artifacts, "command", return_value=output):
+                with self.assertRaisesRegex(ValueError, "Unknown glibc requirement"):
+                    artifacts.glibc_requirement("linux-arm64", "library")
+
+
+class JarVerificationTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.jar = self.root / "sdk.jar"
+        self.manifest = []
+        with ZipFile(self.jar, "w") as jar:
+            for platform, path in artifacts.LIBRARIES.items():
+                data = platform.encode()
+                jar.writestr(path, data)
+                self.manifest.append(dict(platform=platform, path=path, sha256=artifacts.digest(data)))
+
+    def verify(self, records):
+        (self.root / "native-manifest.json").write_text(json.dumps(records))
+        artifacts.verify_jar(self.root, self.jar)
+
+    def test_accepts_complete_manifest_in_any_order(self):
+        self.verify(self.manifest[::-1])
+
+    def test_rejects_incomplete_duplicate_or_mismatched_records(self):
+        first, *rest = self.manifest
+        for records in [[], rest, self.manifest + [first], [rest[0]] + rest,
+                        [dict(first, path=rest[0]["path"])] + rest]:
+            with self.subTest(records=records), self.assertRaisesRegex(ValueError, "exactly once"):
+                self.verify(records)
+
+    def test_rejects_duplicate_jar_entry(self):
+        first = self.manifest[0]
+        with ZipFile(self.jar, "a") as jar, self.assertWarns(UserWarning):
+            jar.writestr(first["path"], first["platform"].encode())
+        with self.assertRaisesRegex(ValueError, "exactly the four"):
+            self.verify(self.manifest)
+
+    def test_rejects_bad_checksum(self):
+        self.manifest[-1]["sha256"] = "incorrect"
+        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+            self.verify(self.manifest)
 
 
 class ArtifactValidationTest(unittest.TestCase):

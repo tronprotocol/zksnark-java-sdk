@@ -55,7 +55,7 @@ archive, set `LIBSODIUM_ARCHIVE` to its absolute path.
 | Build argument | CI environment and compatibility checks |
 | --- | --- |
 | `linux-x86_64` | Builds on Rocky Linux 8 with a glibc 2.28 baseline. Tests java-tron `develop` Sapling startup with the final JAR on Rocky Linux 8 and Debian 11. |
-| `linux-arm64` | Builds and tests on Ubuntu 22.04 ARM64. |
+| `linux-arm64` | Builds and runs the JNI tests in a manylinux2014 ARM64 container with glibc 2.17. CI also checks this limit in the final JAR. |
 | `macos-x86_64` | Targets macOS 10.13 and runs tests on macOS 15 Intel. |
 | `macos-arm64` | Targets macOS 11.0 and runs tests on macOS 15 Apple Silicon. |
 

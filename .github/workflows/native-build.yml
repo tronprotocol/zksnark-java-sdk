@@ -41,18 +41,20 @@ jobs:
           distribution: zulu
           java-version: '8'
       - name: Install build tools
-        if: matrix.platform != 'linux-x86_64'
+        if: startsWith(matrix.platform, 'macos-')
         run: bash scripts/setup-ci-tools.sh
       - name: Test artifact validation
         run: python3 -m unittest discover -s scripts/tests -v
-      - name: Build and test x86-64 against Rocky Linux 8
-        if: matrix.platform == 'linux-x86_64'
+      - name: Build and test on the Linux glibc baseline
+        if: startsWith(matrix.platform, 'linux-')
+        env:
+          NATIVE_PLATFORM: ${{ matrix.platform }}
         run: |
-          docker build -t sdk-rocky8 - < scripts/linux-x86_64.Dockerfile
+          docker build -t sdk-native - < "scripts/$NATIVE_PLATFORM.Dockerfile"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_OPTS=-Duser.home=/tmp \
-            -v "$PWD:/sdk" -w /sdk sdk-rocky8 bash scripts/build-native.sh linux-x86_64
+            -v "$PWD:/sdk" -w /sdk sdk-native bash scripts/build-native.sh "$NATIVE_PLATFORM"
       - name: Build native library and run tests
-        if: matrix.platform != 'linux-x86_64'
+        if: startsWith(matrix.platform, 'macos-')
         env:
           NATIVE_PLATFORM: ${{ matrix.platform }}
         run: bash scripts/build-native.sh "$NATIVE_PLATFORM"

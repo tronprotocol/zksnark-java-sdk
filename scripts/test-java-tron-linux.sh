@@ -5,15 +5,7 @@ sdk=$(realpath "${1:?expected SDK JAR}")
 node=$(realpath "${2:?expected FullNode JAR}")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-unzip -p "$sdk" META-INF/native/linux64/libzksnarkjni.so > "$scratch/libzksnarkjni.so"
-readelf --version-info --wide "$scratch/libzksnarkjni.so" > "$scratch/versions"
-required=$(grep -oE 'Name: GLIBC_[0-9]+(\.[0-9]+)+' "$scratch/versions" |
-  cut -d_ -f2 | sort -Vu | tail -1)
-echo "Highest required glibc version in the packaged x86-64 library: $required"
-if [[ $(printf '%s\n' "$required" 2.28 | sort -V | tail -1) != 2.28 ]]; then
-  echo "The packaged x86-64 library exceeds the Rocky 8 glibc baseline" >&2
-  exit 1
-fi
+python3 scripts/native_artifacts.py check-jar-glibc "$sdk"
 javac -cp "$sdk:$node" -d "$scratch" scripts/SaplingStartupSmoke.java
 for image in rockylinux:8 debian:bullseye-slim; do
   echo "Checking java-tron startup in $image"

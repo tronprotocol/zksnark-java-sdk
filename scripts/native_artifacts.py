@@ -11,6 +11,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
@@ -22,6 +23,7 @@ LIBRARIES = {
     "macos-x86_64": "META-INF/native/osx64/libzksnarkjni.jnilib",
     "macos-arm64": "META-INF/native/osx64/aarch64/libzksnarkjni.jnilib",
 }
+GLIBC_BASELINES = {"linux-x86_64": (2, 28), "linux-arm64": (2, 17)}
 MACOS_BASELINES = {"macos-x86_64": (10, 13, 0), "macos-arm64": (11, 0, 0)}
 RELEASE_SUITES = {"LibrustzcashTest", "LibsodiumTest"}
 SPECIALIZED_LIBRARIES = {
@@ -70,6 +72,27 @@ def macos_minimum_version(platform, source):
     return versions[0]
 
 
+def glibc_requirement(platform, source):
+    output = command("readelf", "--version-info", "--wide", str(source))
+    versions = re.findall(r"\bName: GLIBC_(\S+)", output)
+    if not versions or any(not re.fullmatch(r"\d+(?:\.\d+)+", v) for v in versions):
+        raise ValueError(f"Unknown glibc requirement for {platform}: {versions}")
+    required = max(tuple(map(int, v.split("."))) for v in versions)
+    version = ".".join(map(str, required))
+    baseline = GLIBC_BASELINES[platform]
+    if required > baseline:
+        limit = ".".join(map(str, baseline))
+        raise ValueError(f"{platform} requires glibc {version}, exceeding baseline {limit}")
+    return version
+
+
+def check_jar_glibc(jar_path):
+    with ZipFile(jar_path) as jar, tempfile.TemporaryDirectory() as directory:
+        for platform in GLIBC_BASELINES:
+            source = jar.extract(LIBRARIES[platform], directory)
+            print(f"{platform} requires glibc {glibc_requirement(platform, source)}")
+
+
 def test_results(directory, required_suites=RELEASE_SUITES):
     required = set(required_suites)
     results = {}
@@ -100,7 +123,10 @@ def record(platform, build_root):
     data = source.read_bytes()
     if binary_platform(data) != platform:
         raise ValueError(f"Wrong architecture for {source}")
-    macos_minimum = macos_minimum_version(platform, source) if platform in MACOS_BASELINES else None
+    if platform in MACOS_BASELINES:
+        compatibility = {"macos_minimum_version": macos_minimum_version(platform, source)}
+    else:
+        compatibility = {"glibc_required_version": glibc_requirement(platform, source)}
     nm_args = ("nm", "-D", "--defined-only") if platform.startswith("linux") else ("nm", "-gU")
     symbols = {line.split()[-1].lstrip("_") for line in command(*nm_args, str(source)).splitlines() if line.split()}
     expected = set()
@@ -128,8 +154,7 @@ def record(platform, build_root):
         "java_tests": test_results(ROOT / "target/surefire-reports"),
         "jni_exports": sorted(expected),
     }
-    if macos_minimum is not None:
-        metadata["macos_minimum_version"] = macos_minimum
+    metadata.update(compatibility)
     artifact = build_root / "artifact"
     if artifact.exists():
         shutil.rmtree(artifact)
@@ -188,9 +213,14 @@ def assemble(directory, destination):
 
 def verify_jar(directory, jar_path):
     manifests = json.loads((directory / "native-manifest.json").read_text())
+    if not isinstance(manifests, list) or not all(isinstance(m, dict) for m in manifests):
+        raise ValueError("Invalid native manifest")
+    entries = [(m.get("platform"), m.get("path")) for m in manifests]
+    if len(entries) != len(LIBRARIES) or any(entries.count(pair) != 1 for pair in LIBRARIES.items()):
+        raise ValueError("Manifest must contain each expected platform and library path exactly once")
     with ZipFile(jar_path) as jar:
-        libraries = {n for n in jar.namelist() if n.startswith("META-INF/native/") and not n.endswith("/")}
-        if libraries != set(LIBRARIES.values()):
+        libraries = [n for n in jar.namelist() if n.startswith("META-INF/native/") and not n.endswith("/")]
+        if sorted(libraries) != sorted(LIBRARIES.values()):
             raise ValueError("Packaged JAR does not contain exactly the four expected libraries")
         for metadata in manifests:
             if digest(jar.read(metadata["path"])) != metadata["sha256"]:
@@ -207,6 +237,8 @@ def main():
     check = commands.add_parser("check-tests", help="Check a dedicated JNI job's Surefire reports")
     check.add_argument("directory", type=Path)
     check.add_argument("--require", nargs="+", choices=sorted(SPECIALIZED_LIBRARIES), required=True)
+    glibc = commands.add_parser("check-jar-glibc", help="Check both packaged Linux libraries with readelf")
+    glibc.add_argument("jar", type=Path)
     for name in ("assemble", "verify-jar"):
         sub = commands.add_parser(name)
         sub.add_argument("source", type=Path)
@@ -216,6 +248,8 @@ def main():
         record(args.platform, args.build_root)
     elif args.command == "check-tests":
         test_results(args.directory, args.require)
+    elif args.command == "check-jar-glibc":
+        check_jar_glibc(args.jar)
     elif args.command == "assemble":
         assemble(args.source, args.destination)
     else:
