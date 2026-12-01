@@ -67,7 +67,7 @@ $ git submodule update --init --recursive
 
 # Required
 
-    cmake (version >= 3.10.2)
+    cmake (version >= 3.16)
 
     cargo
 
