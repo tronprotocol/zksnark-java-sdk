@@ -116,6 +116,13 @@ class Librustzcash {
     INSTANCE.librustzcashSaplingVerificationCtxFree(ctx);
   }
 
+  /**
+   * Hashes two 32-byte Merkle nodes at depth 0..62. Rejected inputs leave result
+   * unchanged. Result may alias either input array.
+   *
+   * @throws NullPointerException if any array is null
+   * @throws IllegalArgumentException if depth or an array length is invalid
+   */
   public void librustzcashMerkleHash(int depth, byte[] a, byte[] b, byte[] result
   ) {
     INSTANCE.librustzcashMerkleHash(depth, a, b, result);

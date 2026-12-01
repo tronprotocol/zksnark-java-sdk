@@ -14,6 +14,17 @@ jboolean bool2jboolean(bool b) {
     }
 }
 
+namespace {
+void throwMerkleHashError(JNIEnv* env, const char* type, const char* message) {
+    if (env->ExceptionCheck()) return;
+    jclass error = env->FindClass(type);
+    if (error != nullptr) {
+        env->ThrowNew(error, message);
+        env->DeleteLocalRef(error);
+    }
+}
+}
+
 /*
  * Matt
  */
@@ -711,23 +722,35 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashMerkleHash
   (JNIEnv *env, jobject, jint depth, jbyteArray a, jbyteArray b, jbyteArray result) {
-//    void librustzcash_merkle_hash(
-//        size_t depth,
-//        const unsigned char *a,
-//        const unsigned char *b,
-//        unsigned char *result
-//    );
-    const unsigned char * aPoint = (const unsigned char *) env->GetByteArrayElements(a, nullptr);
-    const unsigned char * bPoint = (const unsigned char *) env->GetByteArrayElements(b, nullptr);
-    unsigned char * r = (unsigned char *) env->GetByteArrayElements(result, nullptr);
-    if (aPoint == NULL || bPoint == NULL || r == NULL)
-    {
-      return;
+    if (env->ExceptionCheck()) return;
+    if (a == nullptr || b == nullptr || result == nullptr) {
+        throwMerkleHashError(env, "java/lang/NullPointerException", "Merkle hash arrays must not be null");
+        return;
     }
-    librustzcash_merkle_hash((size_t) depth,aPoint,bPoint,r);
-    env->ReleaseByteArrayElements(result,(jbyte*)r,0);
-    env->ReleaseByteArrayElements(a,(jbyte*)aPoint,0);
-    env->ReleaseByteArrayElements(b,(jbyte*)bPoint,0);
+    if (env->GetArrayLength(a) != 32 || env->GetArrayLength(b) != 32
+        || env->GetArrayLength(result) != 32) {
+        throwMerkleHashError(env, "java/lang/IllegalArgumentException", "Merkle hash arrays must contain exactly 32 bytes");
+        return;
+    }
+    // Reject negative jint values before converting to unsigned size_t.
+    if (depth < 0) {
+        throwMerkleHashError(env, "java/lang/IllegalArgumentException", "Merkle hash depth must be in 0..62");
+        return;
+    }
+    // Copy inputs before computing so output may safely alias either input.
+    jbyte left[32], right[32];
+    unsigned char output[32];
+    env->GetByteArrayRegion(a, 0, 32, left);
+    if (env->ExceptionCheck()) return;
+    env->GetByteArrayRegion(b, 0, 32, right);
+    if (env->ExceptionCheck()) return;
+    if (!librustzcash_merkle_hash_checked(static_cast<size_t>(depth),
+            reinterpret_cast<const unsigned char*>(left),
+            reinterpret_cast<const unsigned char*>(right), output)) {
+        throwMerkleHashError(env, "java/lang/IllegalArgumentException", "Merkle hash depth must be in 0..62");
+        return;
+    }
+    env->SetByteArrayRegion(result, 0, 32, reinterpret_cast<const jbyte*>(output));
 }
 
 /*
