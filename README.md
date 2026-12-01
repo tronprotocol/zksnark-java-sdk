@@ -51,8 +51,10 @@ The Linux x86-64 job builds on Rocky Linux 8 (glibc 2.28). After packaging,
 CI checks the final JAR's glibc symbol requirements and runs Sapling startup
 initialization from java-tron's `develop` branch with its production parameters
 on Rocky Linux 8 and Debian 11, using JDK 8. Linux ARM64 builds on Ubuntu 22.04.
-macOS builds set a deployment target of 11.0 and
-run tests on macOS 15; compatibility with older macOS runners is not tested.
+macOS builds target 10.13 on Intel and 11.0 on ARM64. Before uploading each
+library, CI reads the minimum OS version from the Mach-O binary, rejects versions
+above the corresponding target, and records the value in the manifest. Runtime
+tests for both architectures run on macOS 15.
 No release or Maven publication runs automatically.
 
 # Pull source

@@ -4,6 +4,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -74,6 +75,35 @@ class SurefireValidationTest(unittest.TestCase):
                 self.report(name, tests=3)
                 self.assertEqual(artifacts.test_results(self.root, required)[name], 3)
                 path.unlink()
+
+
+class MacOSDeploymentTargetTest(unittest.TestCase):
+    def test_reads_legacy_and_modern_minimum_versions(self):
+        legacy = "cmd LC_VERSION_MIN_MACOSX\n version 10.13\n sdk 15.0"
+        modern = "cmd LC_BUILD_VERSION\n platform MACOS\n minos 11.0\n sdk 15.0\n tool LD\n version 1234.0"
+        for platform, output, minimum in [
+            ("macos-x86_64", legacy, "10.13"), ("macos-arm64", modern, "11.0"),
+        ]:
+            with self.subTest(platform=platform), patch.object(artifacts, "command", return_value=output):
+                self.assertEqual(artifacts.macos_minimum_version(platform, "library"), minimum)
+
+    def test_record_rejects_incompatible_or_unknown_minimum(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for platform, output in [
+                ("macos-x86_64", "cmd LC_BUILD_VERSION\n platform MACOS\n minos 11.0"),
+                ("macos-arm64", "cmd LC_BUILD_VERSION\n platform MACOS\n minos 11.0.1"),
+                ("macos-arm64", "cmd LC_BUILD_VERSION\n platform IOS\n minos 11.0"),
+                ("macos-x86_64", "cmd LC_VERSION_MIN_MACOSX\n sdk 10.13"),
+            ]:
+                library = root / "resources" / artifacts.LIBRARIES[platform]
+                library.parent.mkdir(parents=True, exist_ok=True)
+                cpu = 0x01000007 if platform == "macos-x86_64" else 0x0100000C
+                library.write_bytes(struct.pack("<II", 0xFEEDFACF, cpu))
+                with self.subTest(output=output), patch.object(artifacts, "command", return_value=output):
+                    with self.assertRaisesRegex(ValueError, "baseline|deployment target"):
+                        artifacts.record(platform, root)
+                    self.assertFalse((root / "artifact").exists())
 
 
 class ArtifactValidationTest(unittest.TestCase):

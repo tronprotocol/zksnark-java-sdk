@@ -20,8 +20,8 @@ mkdir -p "$build_root"
 cmake_args=(-DCMAKE_BUILD_TYPE=Release
   "-DNATIVE_INSTALL_ROOT=$build_root/resources/META-INF/native")
 if [[ "$platform" == macos-* ]]; then
-  export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-11.0}
-  cmake_args+=("-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET")
+  cmake_args+=("-DCMAKE_OSX_ARCHITECTURES=${platform#macos-}"
+    "-DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-}")
 fi
 if [[ -n "${LIBSODIUM_ARCHIVE:-}" ]]; then
   cmake_args+=("-DLIBSODIUM_ARCHIVE=$LIBSODIUM_ARCHIVE")

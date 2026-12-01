@@ -22,6 +22,7 @@ LIBRARIES = {
     "macos-x86_64": "META-INF/native/osx64/libzksnarkjni.jnilib",
     "macos-arm64": "META-INF/native/osx64/aarch64/libzksnarkjni.jnilib",
 }
+MACOS_BASELINES = {"macos-x86_64": (10, 13, 0), "macos-arm64": (11, 0, 0)}
 RELEASE_SUITES = {"LibrustzcashTest", "LibsodiumTest"}
 SPECIALIZED_LIBRARIES = {
     "NativeInitializationTest": "init.test.library",
@@ -46,6 +47,27 @@ def binary_platform(data):
         cpu = struct.unpack_from("<I", data, 4)[0]
         return {0x01000007: "macos-x86_64", 0x0100000C: "macos-arm64"}.get(cpu)
     return None
+
+
+def macos_minimum_version(platform, source):
+    output = command("xcrun", "vtool", "-show-build", str(source))
+    commands = re.findall(r"^\s*cmd (\S+)$", output, re.MULTILINE)
+    if commands == ["LC_VERSION_MIN_MACOSX"]:
+        field = "version"
+    elif commands == ["LC_BUILD_VERSION"] and re.search(
+            r"^\s*platform MACOS$", output, re.MULTILINE):
+        field = "minos"
+    else:
+        raise ValueError(f"Missing macOS deployment target in {source}")
+    versions = re.findall(rf"^\s*{field} (\d+(?:\.\d+){{0,2}})$", output, re.MULTILINE)
+    if len(versions) != 1:
+        raise ValueError(f"Expected one macOS deployment target in {source}")
+    version = tuple(map(int, versions[0].split(".")))
+    baseline = MACOS_BASELINES[platform]
+    if version > baseline:
+        limit = ".".join(map(str, baseline))
+        raise ValueError(f"{platform} requires macOS {versions[0]}, exceeding baseline {limit}")
+    return versions[0]
 
 
 def test_results(directory, required_suites=RELEASE_SUITES):
@@ -78,6 +100,7 @@ def record(platform, build_root):
     data = source.read_bytes()
     if binary_platform(data) != platform:
         raise ValueError(f"Wrong architecture for {source}")
+    macos_minimum = macos_minimum_version(platform, source) if platform in MACOS_BASELINES else None
     nm_args = ("nm", "-D", "--defined-only") if platform.startswith("linux") else ("nm", "-gU")
     symbols = {line.split()[-1].lstrip("_") for line in command(*nm_args, str(source)).splitlines() if line.split()}
     expected = set()
@@ -105,6 +128,8 @@ def record(platform, build_root):
         "java_tests": test_results(ROOT / "target/surefire-reports"),
         "jni_exports": sorted(expected),
     }
+    if macos_minimum is not None:
+        metadata["macos_minimum_version"] = macos_minimum
     artifact = build_root / "artifact"
     if artifact.exists():
         shutil.rmtree(artifact)
