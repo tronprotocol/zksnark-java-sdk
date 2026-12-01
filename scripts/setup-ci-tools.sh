@@ -19,18 +19,18 @@ esac
 rustup toolchain install 1.91.1 --profile minimal
 # Maven 3.9 still runs on JDK 8; avoid a future runner upgrade to Maven 4.
 maven_version=3.9.12
+maven_sha512=0a1be79f02466533fc1a80abbef8796e4f737c46c6574ede5658b110899942a94db634477dfd3745501c80aef9aac0d4f841d38574373f7e2d24cce89d694f70
 tools_dir="$RUNNER_TEMP/zksnark-tools"
 mkdir -p "$tools_dir"
 archive="apache-maven-$maven_version-bin.tar.gz"
 url="https://archive.apache.org/dist/maven/maven-3/$maven_version/binaries/$archive"
 curl --fail --location --retry 3 "$url" -o "$tools_dir/$archive"
-curl --fail --location --retry 3 "$url.sha512" -o "$tools_dir/$archive.sha512"
-python3 - "$tools_dir/$archive" <<'PY'
+python3 - "$tools_dir/$archive" "$maven_sha512" <<'PY'
 import hashlib
 import pathlib
 import sys
 archive = pathlib.Path(sys.argv[1])
-expected = pathlib.Path(str(archive) + '.sha512').read_text().split()[0]
+expected = sys.argv[2]
 if hashlib.sha512(archive.read_bytes()).hexdigest() != expected:
     raise SystemExit('Maven archive checksum mismatch')
 PY
