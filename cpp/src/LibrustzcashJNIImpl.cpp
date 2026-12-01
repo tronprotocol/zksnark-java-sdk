@@ -4,6 +4,7 @@
 
 #include "org_tron_common_zksnark_Librustzcash_LibrustzcashJNI.h"
 #include "librustzcash.h"
+#include "ParameterInit.h"
 #include <iostream>
 
 jboolean bool2jboolean(bool b) {
@@ -21,24 +22,36 @@ jboolean bool2jboolean(bool b) {
 /*
  * Class:     org_tron_common_zksnark_Librustzcash_LibrustzcashJNI
  * Method:    librustzcashInitZksnarkParams
- * Signature: ([BILjava/lang/String;[BILjava/lang/String;)V
+ * Signature: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashInitZksnarkParams
     (JNIEnv * env, jobject, jstring spend_path, jstring spend_hash, jstring output_path, jstring output_hash) {
-    const codeunit* sp = (const codeunit*) env->GetStringUTFChars(spend_path, nullptr);
-    const char* sh = (const char*) env->GetStringUTFChars(spend_hash, nullptr);
-    const codeunit* op = (const codeunit*)  env->GetStringUTFChars(output_path, nullptr);
-    const char* oh = (const char*) env->GetStringUTFChars(output_hash, nullptr);
-    if (sp == NULL || sh == NULL || op == NULL || oh == NULL)
-    {
-      return;
+    if (env->ExceptionCheck()) return;
+    if (spend_path == nullptr || spend_hash == nullptr
+        || output_path == nullptr || output_hash == nullptr) {
+        sapling_init::throwError(env, "java/lang/NullPointerException",
+                                 "Sapling parameter paths and hashes must not be null");
+        return;
     }
-    librustzcash_init_zksnark_params(sp, (size_t) env->GetStringLength(spend_path), sh, op,
-    (size_t) env->GetStringLength(output_path), oh);
-    env->ReleaseStringUTFChars(spend_path, (const char*)sp);
-    env->ReleaseStringUTFChars(spend_hash, sh);
-    env->ReleaseStringUTFChars(output_path, (const char* )op);
-    env->ReleaseStringUTFChars(output_hash, oh);
+    sapling_init::PathString spendPath(env, spend_path), outputPath(env, output_path);
+    if (!spendPath.read() || !outputPath.read()) {
+        sapling_init::throwError(env, "java/lang/OutOfMemoryError", "Cannot acquire Sapling parameter paths");
+        return;
+    }
+    sapling_init::HashString spendHash(env, spend_hash);
+    if (spendHash.data() == nullptr) {
+        sapling_init::throwError(env, "java/lang/OutOfMemoryError", "Cannot acquire Sapling spend hash");
+        return;
+    }
+    sapling_init::HashString outputHash(env, output_hash);
+    if (outputHash.data() == nullptr) {
+        sapling_init::throwError(env, "java/lang/OutOfMemoryError", "Cannot acquire Sapling output hash");
+        return;
+    }
+    const uint32_t status = librustzcash_init_zksnark_params_checked(
+        spendPath.data(), spendPath.size(), spendHash.data(),
+        outputPath.data(), outputPath.size(), outputHash.data());
+    sapling_init::throwStatus(env, status);
 }
 
 /*
