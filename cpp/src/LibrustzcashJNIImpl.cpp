@@ -4,6 +4,8 @@
 
 #include "org_tron_common_zksnark_Librustzcash_LibrustzcashJNI.h"
 #include "librustzcash.h"
+#include "ParameterInit.h"
+#include "RustPanicBoundary.h"
 #include <iostream>
 
 jboolean bool2jboolean(bool b) {
@@ -21,24 +23,37 @@ jboolean bool2jboolean(bool b) {
 /*
  * Class:     org_tron_common_zksnark_Librustzcash_LibrustzcashJNI
  * Method:    librustzcashInitZksnarkParams
- * Signature: ([BILjava/lang/String;[BILjava/lang/String;)V
+ * Signature: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashInitZksnarkParams
     (JNIEnv * env, jobject, jstring spend_path, jstring spend_hash, jstring output_path, jstring output_hash) {
-    const codeunit* sp = (const codeunit*) env->GetStringUTFChars(spend_path, nullptr);
-    const char* sh = (const char*) env->GetStringUTFChars(spend_hash, nullptr);
-    const codeunit* op = (const codeunit*)  env->GetStringUTFChars(output_path, nullptr);
-    const char* oh = (const char*) env->GetStringUTFChars(output_hash, nullptr);
-    if (sp == NULL || sh == NULL || op == NULL || oh == NULL)
-    {
-      return;
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
+    if (spend_path == nullptr || spend_hash == nullptr
+        || output_path == nullptr || output_hash == nullptr) {
+        sapling_init::throwError(env, "java/lang/NullPointerException",
+                                 "Sapling parameter paths and hashes must not be null");
+        return;
     }
-    librustzcash_init_zksnark_params(sp, (size_t) env->GetStringLength(spend_path), sh, op,
-    (size_t) env->GetStringLength(output_path), oh);
-    env->ReleaseStringUTFChars(spend_path, (const char*)sp);
-    env->ReleaseStringUTFChars(spend_hash, sh);
-    env->ReleaseStringUTFChars(output_path, (const char* )op);
-    env->ReleaseStringUTFChars(output_hash, oh);
+    sapling_init::PathString spendPath(env, spend_path), outputPath(env, output_path);
+    if (!spendPath.read() || !outputPath.read()) {
+        sapling_init::throwError(env, "java/lang/OutOfMemoryError", "Cannot acquire Sapling parameter paths");
+        return;
+    }
+    sapling_init::HashString spendHash(env, spend_hash);
+    if (spendHash.data() == nullptr) {
+        sapling_init::throwError(env, "java/lang/OutOfMemoryError", "Cannot acquire Sapling spend hash");
+        return;
+    }
+    sapling_init::HashString outputHash(env, output_hash);
+    if (outputHash.data() == nullptr) {
+        sapling_init::throwError(env, "java/lang/OutOfMemoryError", "Cannot acquire Sapling output hash");
+        return;
+    }
+    const uint32_t status = librustzcash_init_zksnark_params_checked(
+        spendPath.data(), spendPath.size(), spendHash.data(),
+        outputPath.data(), outputPath.size(), outputHash.data());
+    sapling_init::throwStatus(env, status);
 }
 
 /*
@@ -48,6 +63,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashZip32XskMaster
   (JNIEnv * env, jobject, jbyteArray seed, jint seedlen, jbyteArray xsk_master) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_zip32_xsk_master(
 //        const unsigned char *seed,
 //        size_t seedlen,
@@ -59,7 +76,7 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
     {
       return;
     }
-    librustzcash_zip32_xsk_master(s, (size_t) seedlen, x);
+    panicBoundary.check(librustzcash_zip32_xsk_master_checked(s, (size_t) seedlen, x));
     env->ReleaseByteArrayElements(seed, (jbyte*)s, 0);
     env->ReleaseByteArrayElements(xsk_master, (jbyte*)x, 0);
 }
@@ -71,6 +88,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashZip32XskDerive
   (JNIEnv * env, jobject, jbyteArray xsk_parent, jint i, jbyteArray xsk_i) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_zip32_xsk_derive(
 //        const unsigned char *xsk_parent,
 //        uint32_t i,
@@ -82,7 +101,7 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
     {
       return;
     }
-    librustzcash_zip32_xsk_derive(xp, (uint32_t) i, xi);
+    panicBoundary.check(librustzcash_zip32_xsk_derive_checked(xp, (uint32_t) i, xi));
     env->ReleaseByteArrayElements(xsk_parent, (jbyte*)xp, 0);
     env->ReleaseByteArrayElements(xsk_i, (jbyte*)xi, 0);
 }
@@ -94,6 +113,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashZip32XfvkAddress
   (JNIEnv * env, jobject, jbyteArray xfvk, jbyteArray j, jbyteArray j_ret, jbyteArray addr_ret) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 //    bool librustzcash_zip32_xfvk_address(
 //        const unsigned char *xfvk,
 //        const unsigned char *j,
@@ -123,6 +144,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashAskToAk
   (JNIEnv * env, jobject, jbyteArray ask, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_ask_to_ak(const unsigned char *ask, unsigned char *result);
 
     const unsigned char * a = (const unsigned char *) env->GetByteArrayElements(ask, nullptr);
@@ -131,7 +154,7 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
     {
       return;
     }
-    librustzcash_ask_to_ak(a,r);
+    panicBoundary.check(librustzcash_ask_to_ak_checked(a,r));
     env->ReleaseByteArrayElements(result,(jbyte*)r,0);
     env->ReleaseByteArrayElements(ask,(jbyte*)a, 0);
 }
@@ -143,6 +166,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingComputeNf
   (JNIEnv * env, jobject, jbyteArray diversifier, jbyteArray pk_d, jlong value, jbyteArray r, jbyteArray ak, jbyteArray nk, jlong position, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    bool librustzcash_sapling_compute_nf(
 //        const unsigned char *diversifier,
 //        const unsigned char *pk_d,
@@ -181,6 +206,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashNskToNk
   (JNIEnv * env, jobject, jbyteArray nsk, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_nsk_to_nk(const unsigned char *nsk, unsigned char *result);
 
     const unsigned char * n = (const unsigned char *) env->GetByteArrayElements(nsk, nullptr);
@@ -189,7 +216,7 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
     {
       return;
     }
-    librustzcash_nsk_to_nk(n,r);
+    panicBoundary.check(librustzcash_nsk_to_nk_checked(n,r));
     env->ReleaseByteArrayElements(result,(jbyte*)r,0);
     env->ReleaseByteArrayElements(nsk,(jbyte*)n,0);
 }
@@ -201,6 +228,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingGenerateR
   (JNIEnv * env, jobject, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_sapling_generate_r(
 //        unsigned char *result
 //    );
@@ -210,7 +239,7 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
     {
       return;
     }
-    librustzcash_sapling_generate_r(r);
+    panicBoundary.check(librustzcash_sapling_generate_r_checked(r));
     env->ReleaseByteArrayElements(result,(jbyte*)r,0);
 }
 
@@ -221,6 +250,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingKaDerivepublic
   (JNIEnv * env, jobject, jbyteArray diversifier, jbyteArray esk, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 //    bool librustzcash_sapling_ka_derivepublic(
 //        const unsigned char *diversifier,
 //        const unsigned char *esk,
@@ -248,6 +279,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashCrhIvk
   (JNIEnv *env, jobject, jbyteArray ak, jbyteArray nk, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_crh_ivk(const unsigned char *ak, const unsigned char *nk, unsigned char *result);
 
     const unsigned char * a = (const unsigned char *) env->GetByteArrayElements(ak, nullptr);
@@ -257,7 +290,7 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
     {
       return;
     }
-    librustzcash_crh_ivk(a,n,r);
+    panicBoundary.check(librustzcash_crh_ivk_checked(a,n,r));
     env->ReleaseByteArrayElements(result,(jbyte*)r,0);
     env->ReleaseByteArrayElements(ak,(jbyte*)a,0);
     env->ReleaseByteArrayElements(nk,(jbyte*)n,0);
@@ -274,6 +307,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingKaAgree
   (JNIEnv * env, jobject, jbyteArray p, jbyteArray sk, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 
   const unsigned char * pPoint = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(p, nullptr));
   const unsigned char * skPoint = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(sk, nullptr));
@@ -296,6 +331,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashCheckDiversifier
   (JNIEnv * env, jobject, jbyteArray diversifier) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
   const unsigned char * d = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(diversifier, nullptr));
   if (d == NULL)
   {
@@ -313,6 +350,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashIvkToPkd
   (JNIEnv * env, jobject, jbyteArray ivk, jbyteArray diversifier, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 
   const unsigned char * i = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(ivk, nullptr));
   const unsigned char * d = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(diversifier, nullptr));
@@ -335,6 +374,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingComputeCm
   (JNIEnv * env, jobject, jbyteArray diversifier, jbyteArray pk_d, jlong value, jbyteArray r, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 
   const unsigned char * d = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(diversifier, nullptr));
   const unsigned char * p = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(pk_d, nullptr));
@@ -358,7 +399,9 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  * Signature: ()J
  */
 JNIEXPORT jlong JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingProvingCtxInit
-  (JNIEnv *, jobject) {
+  (JNIEnv *env, jobject) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return 0;
   return (jlong) librustzcash_sapling_proving_ctx_init();
 }
 
@@ -370,6 +413,8 @@ JNIEXPORT jlong JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzc
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingSpendProof
   (JNIEnv * env, jobject, jlong ctx, jbyteArray ak, jbyteArray nsk, jbyteArray diversifier, jbyteArray rcm,jbyteArray ar,
   jlong value, jbyteArray anchor, jbyteArray witness, jbyteArray cv, jbyteArray rk, jbyteArray zkproof) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 
   const unsigned char * akPoint = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(ak, nullptr));
   const unsigned char * nskPoint = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(nsk, nullptr));
@@ -408,6 +453,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingOutputProof
   (JNIEnv * env, jobject, jlong ctx, jbyteArray esk, jbyteArray diversifier, jbyteArray pk_d, jbyteArray rcm, jlong value, jbyteArray cv, jbyteArray zkproof) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
   const unsigned char * e = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(esk, nullptr));
   const unsigned char * d = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(diversifier, nullptr));
   const unsigned char * p = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(pk_d, nullptr));
@@ -435,6 +482,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingSpendSig
   (JNIEnv * env, jobject, jbyteArray ask, jbyteArray ar, jbyteArray sighash, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 
   const unsigned char * askPoint = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(ask, nullptr));
   const unsigned char * arPoint = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(ar, nullptr));
@@ -459,6 +508,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingBindingSig
   (JNIEnv * env, jobject, jlong ctx, jlong valueBalance, jbyteArray sighash, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 
   const unsigned char * s = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(sighash, nullptr));
   unsigned char * r = reinterpret_cast<unsigned char *>(env->GetByteArrayElements(result, nullptr));
@@ -478,8 +529,10 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  * Signature: (J)V
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingProvingCtxFree
-  (JNIEnv *, jobject, jlong ctx) {
-  librustzcash_sapling_proving_ctx_free((void *)ctx);
+  (JNIEnv *env, jobject, jlong ctx) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
+  panicBoundary.check(librustzcash_sapling_proving_ctx_free_checked((void *)ctx));
 }
 
 /*
@@ -492,7 +545,9 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  * Signature: ()J
  */
 JNIEXPORT jlong JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingVerificationCtxInit
-  (JNIEnv *, jobject) {
+  (JNIEnv *env, jobject) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return 0;
 //    void * librustzcash_sapling_verification_ctx_init();
     return (jlong) librustzcash_sapling_verification_ctx_init();
 }
@@ -504,6 +559,8 @@ JNIEXPORT jlong JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzc
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingCheckSpend
   (JNIEnv * env, jobject, jlong ctx, jbyteArray cv, jbyteArray anchor, jbyteArray nullifier, jbyteArray rk, jbyteArray zkproof, jbyteArray spendAuthSig, jbyteArray sighashValue) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 //    bool librustzcash_sapling_check_spend(
 //        void *ctx,
 //        const unsigned char *cv,
@@ -543,6 +600,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingCheckOutput
   (JNIEnv *env, jobject, jlong ctx, jbyteArray cv, jbyteArray cm, jbyteArray ephemeralKey, jbyteArray zkproof) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 //    bool librustzcash_sapling_check_output(
 //        void *ctx,
 //        const unsigned char *cv,
@@ -573,6 +632,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingFinalCheck
   (JNIEnv * env, jobject, jlong ctx, jlong valueBalance, jbyteArray bindingSig, jbyteArray sighashValue) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 //    bool librustzcash_sapling_final_check(
 //        void *ctx,
 //        int64_t valueBalance,
@@ -598,6 +659,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingCheckSpendNew
   (JNIEnv * env, jobject, jbyteArray cv, jbyteArray anchor, jbyteArray nullifier, jbyteArray rk, jbyteArray zkproof, jbyteArray spendAuthSig, jbyteArray sighashValue) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 //    bool librustzcash_sapling_check_spend_new(
 //        const unsigned char *cv,
 //        const unsigned char *anchor,
@@ -636,6 +699,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingCheckOutputNew
   (JNIEnv *env, jobject, jbyteArray cv, jbyteArray cm, jbyteArray ephemeralKey, jbyteArray zkproof) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 //    bool librustzcash_sapling_check_output_new(
 //        const unsigned char *cv,
 //        const unsigned char *cm,
@@ -665,6 +730,8 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  */
 JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingFinalCheckNew
   (JNIEnv * env, jobject, jlong valueBalance, jbyteArray bindingSig, jbyteArray sighashValue, jbyteArray spendCv, jint spendCvLen, jbyteArray outputCv, jint outputCvLen) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return JNI_FALSE;
 //    bool librustzcash_sapling_final_check_new(
 //        int64_t valueBalance,
 //        const unsigned char *bindingSig,
@@ -699,9 +766,11 @@ JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librus
  * Signature: (J)V
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashSaplingVerificationCtxFree
-  (JNIEnv *, jobject, jlong ctx) {
+  (JNIEnv *env, jobject, jlong ctx) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_sapling_verification_ctx_free(void *);
-    librustzcash_sapling_verification_ctx_free((void *) ctx);
+    panicBoundary.check(librustzcash_sapling_verification_ctx_free_checked((void *) ctx));
 }
 
 /*
@@ -711,6 +780,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashMerkleHash
   (JNIEnv *env, jobject, jint depth, jbyteArray a, jbyteArray b, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_merkle_hash(
 //        size_t depth,
 //        const unsigned char *a,
@@ -724,7 +795,7 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
     {
       return;
     }
-    librustzcash_merkle_hash((size_t) depth,aPoint,bPoint,r);
+    panicBoundary.check(librustzcash_merkle_hash_checked((size_t) depth,aPoint,bPoint,r));
     env->ReleaseByteArrayElements(result,(jbyte*)r,0);
     env->ReleaseByteArrayElements(a,(jbyte*)aPoint,0);
     env->ReleaseByteArrayElements(b,(jbyte*)bPoint,0);
@@ -737,6 +808,8 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashTreeUncommitted
   (JNIEnv *env, jobject, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_tree_uncommitted(
 //        unsigned char *result
 //    );
@@ -746,7 +819,7 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
     {
       return;
     }
-    librustzcash_tree_uncommitted(r);
+    panicBoundary.check(librustzcash_tree_uncommitted_checked(r));
     env->ReleaseByteArrayElements(result,(jbyte*)r,0);
 }
 
@@ -757,11 +830,13 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
  */
 JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashToScalar
   (JNIEnv *env, jobject, jbyteArray input, jbyteArray result) {
+    RustPanicBoundary panicBoundary(env);
+    if (env->ExceptionCheck()) return;
 //    void librustzcash_to_scalar(const unsigned char *input, unsigned char *result);
 
     const unsigned char * i = (const unsigned char *) env->GetByteArrayElements(input, nullptr);
     unsigned char * r = (unsigned char *) env->GetByteArrayElements(result, nullptr);
-    librustzcash_to_scalar(i,r);
+    panicBoundary.check(librustzcash_to_scalar_checked(i,r));
     if (r == NULL || i == NULL)
     {
       return;

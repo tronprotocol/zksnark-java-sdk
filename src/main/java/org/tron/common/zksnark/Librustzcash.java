@@ -3,6 +3,14 @@ package org.tron.common.zksnark;
 class Librustzcash {
   private static final LibrustzcashJNI INSTANCE = new LibrustzcashJNI();
 
+  /**
+   * Initializes Sapling parameters. Repeating the same hashes succeeds; different
+   * hashes cannot replace an initialized set. Failed initialization can be retried.
+   *
+   * @throws NullPointerException if a path or hash is null
+   * @throws IllegalArgumentException if a path or hash has an invalid representation
+   * @throws IllegalStateException if loading, validation or initialization fails
+   */
   public void librustzcashInitZksnarkParams(String spend_path, String spend_hash,
       String output_path, String output_hash) {
     INSTANCE.librustzcashInitZksnarkParams(spend_path, spend_hash, output_path, output_hash);
