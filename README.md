@@ -31,3 +31,7 @@ $ git submodule update --init --recursive
  CC=cc cmake ..
  make 
 ```
+
+## Checked ZIP32 child derivation
+
+Use `librustzcashZip32XskDeriveChecked` to derive a child from a 169-byte extended spending key. The method returns false for an invalid parent or buffer size and leaves the output unchanged. The existing void wrapper throws `IllegalArgumentException` on rejection.

@@ -66,25 +66,34 @@ JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024Librustzca
 
 /*
  * Class:     org_tron_common_zksnark_Librustzcash_LibrustzcashJNI
- * Method:    librustzcashZip32XskDerive
- * Signature: ([BI[B)V
+ * Method:    librustzcashZip32XskDeriveChecked
+ * Signature: ([BI[B)Z
  */
-JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashZip32XskDerive
-  (JNIEnv * env, jobject, jbyteArray xsk_parent, jint i, jbyteArray xsk_i) {
-//    void librustzcash_zip32_xsk_derive(
-//        const unsigned char *xsk_parent,
-//        uint32_t i,
-//        unsigned char *xsk_i
-//    );
-    const unsigned char * xp = reinterpret_cast<const unsigned char *>(env->GetByteArrayElements(xsk_parent, nullptr));
-    unsigned char * xi = reinterpret_cast<unsigned char *>(env->GetByteArrayElements(xsk_i, nullptr));
-    if (xp == NULL || xi == NULL)
-    {
-      return;
+JNIEXPORT jboolean JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashZip32XskDeriveChecked
+  (JNIEnv *env, jobject, jbyteArray parent, jint index, jbyteArray child) {
+    constexpr jsize keySize = 169;
+    if (parent == nullptr || child == nullptr ||
+        env->GetArrayLength(parent) != keySize || env->GetArrayLength(child) != keySize) {
+        return JNI_FALSE;
     }
-    librustzcash_zip32_xsk_derive(xp, (uint32_t) i, xi);
-    env->ReleaseByteArrayElements(xsk_parent, (jbyte*)xp, 0);
-    env->ReleaseByteArrayElements(xsk_i, (jbyte*)xi, 0);
+    unsigned char parentKey[keySize];
+    unsigned char childKey[keySize];
+    env->GetByteArrayRegion(parent, 0, keySize, reinterpret_cast<jbyte*>(parentKey));
+    if (env->ExceptionCheck() || !librustzcash_zip32_xsk_derive_checked(
+            parentKey, static_cast<uint32_t>(index), childKey)) {
+        return JNI_FALSE;
+    }
+    env->SetByteArrayRegion(child, 0, keySize, reinterpret_cast<const jbyte*>(childKey));
+    return env->ExceptionCheck() ? JNI_FALSE : JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashZip32XskDerive
+  (JNIEnv *env, jobject self, jbyteArray parent, jint index, jbyteArray child) {
+    if (!Java_org_tron_common_zksnark_Librustzcash_00024LibrustzcashJNI_librustzcashZip32XskDeriveChecked(
+            env, self, parent, index, child) && !env->ExceptionCheck()) {
+        jclass exception = env->FindClass("java/lang/IllegalArgumentException");
+        if (exception != nullptr) env->ThrowNew(exception, "Invalid ZIP32 extended spending key");
+    }
 }
 
 /*
