@@ -16,6 +16,10 @@ class Librustzcash {
     INSTANCE.librustzcashZip32XskDerive(xsk_parent, i, xsk_i);
   }
 
+  public boolean librustzcashZip32XskDeriveChecked(byte[] xsk_parent, int i, byte[] xsk_i) {
+    return INSTANCE.librustzcashZip32XskDeriveChecked(xsk_parent, i, xsk_i);
+  }
+
   public boolean librustzcashZip32XfvkAddress(byte[] xfvk, byte[] j, byte[] j_ret, byte[] addr_ret) {
     return INSTANCE.librustzcashZip32XfvkAddress(xfvk, j, j_ret, addr_ret);
   }
@@ -162,6 +166,9 @@ class Librustzcash {
     private native void librustzcashZip32XskMaster(byte[] data, int size, byte[] m_bytes);
 
     private native void librustzcashZip32XskDerive(byte[] xsk_parent, int i, byte[] xsk_i);
+
+    private native boolean librustzcashZip32XskDeriveChecked(byte[] xsk_parent, int i,
+        byte[] xsk_i);
 
     private native  boolean librustzcashZip32XfvkAddress(byte[] xfvk, byte[] j, byte[] j_ret, byte[] addr_ret);
 
