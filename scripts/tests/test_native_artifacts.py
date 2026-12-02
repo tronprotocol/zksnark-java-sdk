@@ -110,7 +110,7 @@ class MacOSDeploymentTargetTest(unittest.TestCase):
 class GlibcRequirementTest(unittest.TestCase):
     def test_enforces_each_architectures_limit(self):
         for platform, limit, above in [
-            ("linux-arm64", "2.17", "2.18"), ("linux-x86_64", "2.28", "2.29"),
+            ("linux-arm64", "2.17", "2.18"), ("linux-x86_64", "2.17", "2.18"),
         ]:
             with self.subTest(platform=platform):
                 with patch.object(artifacts, "command", return_value=f"Name: GLIBC_{limit}\nName: GLIBC_2.9"):

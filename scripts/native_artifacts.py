@@ -23,7 +23,7 @@ LIBRARIES = {
     "macos-x86_64": "META-INF/native/osx64/libzksnarkjni.jnilib",
     "macos-arm64": "META-INF/native/osx64/aarch64/libzksnarkjni.jnilib",
 }
-GLIBC_BASELINES = {"linux-x86_64": (2, 28), "linux-arm64": (2, 17)}
+GLIBC_BASELINES = {"linux-x86_64": (2, 17), "linux-arm64": (2, 17)}
 MACOS_BASELINES = {"macos-x86_64": (10, 13, 0), "macos-arm64": (11, 0, 0)}
 RELEASE_SUITES = {"LibrustzcashTest", "LibsodiumTest"}
 SPECIALIZED_LIBRARIES = {
